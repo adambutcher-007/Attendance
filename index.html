@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance • Roster</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap');
+        
+        :root {
+            --tw-color-primary: #4f46e5;
+        }
+        
+        * {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .header-bar {
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .name-list {
+            max-height: calc(100vh - 140px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch; /* smooth native scrolling on iOS */
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 #f8fafc;
+        }
+        
+        .name-list::-webkit-scrollbar {
+            height: 6px;
+        }
+        
+        .modal {
+            animation: modalPop 0.2s ease forwards;
+        }
+        
+        @keyframes modalPop {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .row {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .row:hover {
+            background-color: #f8fafc;
+            transform: translateY(-1px);
+        }
+        
+        .filter-input {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .filter-input:focus {
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-slate-50">
+    <!-- HEADER - MINIMALIST -->
+    <header class="header-bar bg-white sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex items-center">
+            
+            <!-- Centered Filter Bar + Pencil -->
+            <div class="flex-1 flex justify-center items-center gap-x-4">
+                <div class="w-full max-w-2xl bg-white border-2 border-slate-200 rounded-3xl focus-within:border-indigo-500 overflow-hidden shadow-sm">
+                    <input 
+                        id="filter-input"
+                        type="text"
+                        placeholder="Filter names... (live search)"
+                        class="filter-input w-full bg-transparent px-6 py-4 outline-none text-lg placeholder-slate-400 text-slate-800"
+                    >
+                </div>
+
+                <!-- ✏️ Pencil button -->
+                <button 
+                    id="edit-btn"
+                    class="flex items-center justify-center w-12 h-12 text-4xl hover:scale-110 active:scale-95 transition-transform flex-shrink-0"
+                    title="Add names manually"
+                >
+                    ✏️
+                </button>
+            </div>
+
+            <!-- Right side: Reset all -->
+            <div class="flex-shrink-0 ml-6">
+                <div onclick="resetAttendance()" 
+                     class="flex items-center gap-x-1.5 cursor-pointer hover:text-indigo-600 transition-colors">
+                    <span class="text-xl">🔄</span>
+                    <span class="font-medium hidden sm:inline">Reset all</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="max-w-5xl mx-auto px-4 pb-8">
+        
+        <!-- Stats bar -->
+        <div class="flex justify-between items-center mb-6 mt-2 px-1">
+            <div class="flex items-baseline gap-x-6">
+                <div>
+                    <span id="total-count" class="text-4xl font-semibold text-slate-900">0</span>
+                    <span class="ml-2 text-slate-500 text-lg">names</span>
+                </div>
+                <div class="flex items-center gap-x-2">
+                    <span id="present-count" class="text-4xl font-semibold text-emerald-600">0</span>
+                    <span class="text-emerald-600 font-medium">present</span>
+                    <div id="present-percentage" class="text-xs font-mono bg-emerald-100 text-emerald-700 px-3 py-1 rounded-3xl">0%</div>
+                </div>
+            </div>
+            
+            <!-- Export button -->
+            <button onclick="exportAttendance()" 
+                    class="flex items-center gap-x-2 px-6 py-3 bg-white border border-slate-300 hover:border-emerald-300 hover:text-emerald-600 rounded-3xl text-slate-700 font-medium text-sm transition-all active:scale-95">
+                <span>📤</span>
+                <span>Export present</span>
+            </button>
+        </div>
+
+        <!-- Scrollable list container -->
+        <div id="list-container" class="name-list bg-white rounded-3xl shadow-sm border border-slate-100 divide-y divide-slate-100">
+            <!-- Populated by JavaScript -->
+        </div>
+
+        <!-- Empty state -->
+        <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-center">
+            <div class="text-7xl mb-6">📋</div>
+            <h2 class="text-2xl font-medium text-slate-700 mb-2">No names yet</h2>
+            <p class="text-slate-500 max-w-xs">Tap the ✏️ button to start adding names to your roster. Hundreds are supported!</p>
+            <button onclick="addSampleData()" 
+                    class="mt-8 px-8 py-4 bg-indigo-600 text-white rounded-3xl font-medium flex items-center gap-x-2 hover:bg-indigo-700 transition-colors">
+                <span>Load demo roster (35 names)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ADD NAMES MODAL -->
+    <dialog id="add-modal" class="modal bg-white rounded-3xl shadow-2xl max-w-lg w-full mx-4 p-0 border-0">
+        <div class="px-8 pt-8 pb-6">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-semibold text-slate-900">Add names manually</h2>
+                <button onclick="closeModal()" class="text-3xl text-slate-400 hover:text-slate-500">✕</button>
+            </div>
+            
+            <p class="text-slate-500 mb-3 text-sm">One name per line. Format: First Last (or First Middle Last). Will be sorted by last name automatically.</p>
+            
+            <textarea id="names-textarea"
+                      rows="10"
+                      class="w-full border border-slate-200 focus:border-indigo-400 rounded-2xl p-5 text-base resize-none outline-none font-medium"
+                      placeholder="John Smith&#10;Sarah Patel&#10;Michael Rodriguez&#10;Emma Thompson"></textarea>
+            
+            <div class="flex gap-3 mt-8">
+                <button onclick="closeModal()"
+                        class="flex-1 py-4 text-slate-700 font-medium border border-slate-300 rounded-3xl hover:bg-slate-50">
+                    Cancel
+                </button>
+                <button onclick="addNamesFromModal()"
+                        class="flex-1 py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-3xl transition-colors">
+                    Add to roster
+                </button>
+            </div>
+            
+            <p class="text-center text-xs text-slate-400 mt-6">Supports hundreds of names • Data saved in your browser</p>
+        </div>
+    </dialog>
+
+    <script>
+        // TailwindCSS initialization
+        function initializeTailwind() {
+            return {
+                config(userConfig = {}) {
+                    return {
+                        configUser: userConfig,
+                        theme: {
+                            extend: {},
+                        },
+                    }
+                },
+                theme: {
+                    extend: {},
+                },
+            }
+        }
+        
+        // Global data store
+        let rosterData = []
+        
+        // Generate a simple unique ID
+        function generateId() {
+            return 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2)
+        }
+        
+        // Extract last name for sorting
+        function getLastName(fullName) {
+            if (!fullName) return ''
+            const parts = fullName.trim().split(/\s+/)
+            return parts[parts.length - 1].toLowerCase()
+        }
+        
+        // Sort the entire roster by last name
+        function sortRoster() {
+            rosterData.sort((a, b) => {
+                return getLastName(a.name).localeCompare(getLastName(b.name))
+            })
+        }
+        
+        // Save to localStorage
+        function saveToLocalStorage() {
+            localStorage.setItem('attendanceRoster', JSON.stringify(rosterData))
+        }
+        
+        // Load from localStorage
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem('attendanceRoster')
+            if (saved) {
+                rosterData = JSON.parse(saved)
+            } else {
+                rosterData = []
+            }
+        }
+        
+        // Update stats
+        function updateStats() {
+            const total = rosterData.length
+            const present = rosterData.filter(item => item.attended).length
+            const percentage = total > 0 ? Math.round((present / total) * 100) : 0
+            
+            document.getElementById('total-count').textContent = total
+            document.getElementById('present-count').textContent = present
+            document.getElementById('present-percentage').innerHTML = `${percentage}<span class="text-[10px] align-super ml-px">%</span>`
+            
+            // Show/hide empty state
+            const emptyEl = document.getElementById('empty-state')
+            if (total === 0) {
+                emptyEl.classList.remove('hidden')
+            } else {
+                emptyEl.classList.add('hidden')
+            }
+        }
+        
+        // Render the full list (or filtered)
+        function renderList(filterTerm = '') {
+            const container = document.getElementById('list-container')
+            container.innerHTML = ''
+            
+            const lowerFilter = filterTerm.toLowerCase().trim()
+            
+            let visibleData = rosterData
+            if (lowerFilter) {
+                visibleData = rosterData.filter(item => 
+                    item.name.toLowerCase().includes(lowerFilter)
+                )
+            }
+            
+            if (visibleData.length === 0 && rosterData.length > 0) {
+                container.innerHTML = `
+                <div class="px-8 py-16 text-center">
+                    <div class="text-6xl mb-4">🔎</div>
+                    <p class="text-slate-400 text-xl">No names match "<span class="font-medium">${filterTerm}</span>"</p>
+                    <p class="text-sm text-slate-400 mt-1">Try a different spelling or clear the filter</p>
+                </div>`
+                return
+            }
+            
+            visibleData.forEach(item => {
+                const rowHTML = `
+                <div class="row flex items-center px-6 py-5 group" data-id="${item.id}">
+                    <input type="checkbox" 
+                           class="w-6 h-6 accent-indigo-600 cursor-pointer"
+                           ${item.attended ? 'checked' : ''}>
+                    
+                    <div class="flex-1 ml-5 text-lg font-medium text-slate-800">
+                        ${item.name}
+                    </div>
+                    
+                    <button class="delete-btn opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 text-3xl px-2 transition-all"
+                            title="Remove from roster">
+                        🗑️
+                    </button>
+                </div>`
+                
+                container.innerHTML += rowHTML
+            })
+            
+            attachRowListeners()
+        }
+        
+        // Attach checkbox + delete listeners
+        function attachRowListeners() {
+            const container = document.getElementById('list-container')
+            
+            // Checkboxes
+            container.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
+                checkbox.addEventListener('change', function () {
+                    const row = this.closest('.row')
+                    const id = row.getAttribute('data-id')
+                    const item = rosterData.find(i => i.id === id)
+                    if (item) {
+                        item.attended = this.checked
+                        saveToLocalStorage()
+                        updateStats()
+                    }
+                })
+            })
+            
+            // Delete buttons
+            container.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', function (e) {
+                    e.stopImmediatePropagation()
+                    const row = this.closest('.row')
+                    const id = row.getAttribute('data-id')
+                    const itemIndex = rosterData.findIndex(i => i.id === id)
+                    
+                    if (itemIndex > -1 && confirm(`Delete “${rosterData[itemIndex].name}” from the roster?`)) {
+                        rosterData.splice(itemIndex, 1)
+                        saveToLocalStorage()
+                        renderList(document.getElementById('filter-input').value)
+                        updateStats()
+                    }
+                })
+            })
+        }
+        
+        // Open modal
+        function openModal() {
+            const modal = document.getElementById('add-modal')
+            modal.showModal()
+            document.getElementById('names-textarea').focus()
+        }
+        
+        // Close modal
+        function closeModal() {
+            const modal = document.getElementById('add-modal')
+            modal.close()
+        }
+        
+        // Add names from modal
+        function addNamesFromModal() {
+            const textarea = document.getElementById('names-textarea')
+            const lines = textarea.value
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+            
+            if (lines.length === 0) {
+                alert("Type at least one name!")
+                return
+            }
+            
+            lines.forEach(name => {
+                rosterData.push({
+                    id: generateId(),
+                    name: name,
+                    attended: false
+                })
+            })
+            
+            sortRoster()
+            saveToLocalStorage()
+            renderList(document.getElementById('filter-input').value)
+            updateStats()
+            
+            textarea.value = ''
+            closeModal()
+            showToast(`${lines.length} name${lines.length === 1 ? '' : 's'} added and sorted`)
+        }
+        
+        // Simple toast
+        function showToast(message) {
+            const toast = document.createElement('div')
+            toast.style.cssText = 'position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#111827; color:white; padding:16px 24px; border-radius:9999px; box-shadow:0 10px 15px -3px rgb(0 0 0 / 0.2); font-size:15px; z-index:9999; white-space:nowrap;'
+            toast.textContent = message
+            document.body.appendChild(toast)
+            
+            setTimeout(() => {
+                toast.style.transitionDuration = '300ms'
+                toast.style.opacity = '0'
+                setTimeout(() => toast.remove(), 300)
+            }, 2800)
+        }
+        
+        // UPDATED RESET FUNCTION: completely removes ALL names (including sample/demo data)
+        function resetAttendance() {
+            if (rosterData.length === 0) return
+            if (confirm('Clear the ENTIRE roster?\n\nThis will permanently delete ALL names (including any sample data) and cannot be undone.')) {
+                rosterData = []
+                saveToLocalStorage()
+                renderList(document.getElementById('filter-input').value)
+                updateStats()
+                showToast('Roster completely cleared')
+            }
+        }
+        
+        // Export present as CSV
+        function exportAttendance() {
+            const present = rosterData.filter(item => item.attended)
+            if (present.length === 0) {
+                alert("No one is marked present yet!")
+                return
+            }
+            
+            let csv = "Name,Status\n"
+            present.forEach(item => {
+                csv += `"${item.name.replace(/"/g, '""')}","Present"\n`
+            })
+            
+            const blob = new Blob([csv], { type: 'text/csv' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `attendance-${new Date().toISOString().slice(0,10)}.csv`
+            a.click()
+            URL.revokeObjectURL(url)
+            
+            showToast(`Downloaded ${present.length} present names`)
+        }
+        
+        // Seed demo data
+        function addSampleData() {
+            const samples = [
+                "Alice Johnson", "Bob Smith", "Carol Williams", "David Brown",
+                "Emma Jones", "Frank Garcia", "Grace Miller", "Henry Davis",
+                "Isabella Rodriguez", "Jack Wilson", "Katherine Moore", "Liam Taylor",
+                "Mia Anderson", "Noah Thomas", "Olivia Jackson", "Peter White",
+                "Quinn Harris", "Rachel Martin", "Samuel Thompson", "Taylor Lee",
+                "Uma Clark", "Victor Lewis", "Willow Walker", "Xavier Hall",
+                "Yvonne Allen", "Zachary Young", "Ava King", "Benjamin Wright",
+                "Charlotte Scott", "Daniel Green", "Evelyn Adams", "Finn Baker",
+                "Grace Carter", "Henry Diaz", "Isla Evans"
+            ]
+            
+            samples.forEach(name => {
+                rosterData.push({
+                    id: generateId(),
+                    name: name,
+                    attended: Math.random() > 0.7
+                })
+            })
+            
+            sortRoster()
+            saveToLocalStorage()
+            renderList('')
+            updateStats()
+            showToast('Demo roster of 35 names loaded')
+        }
+        
+        // Main app initialization
+        function initializeApp() {
+            initializeTailwind()
+            
+            loadFromLocalStorage()
+            sortRoster()
+            
+            renderList('')
+            updateStats()
+            
+            // Live filter
+            const filterInput = document.getElementById('filter-input')
+            filterInput.addEventListener('input', () => {
+                renderList(filterInput.value)
+            })
+            
+            // Pencil button
+            document.getElementById('edit-btn').addEventListener('click', openModal)
+            
+            console.log('%c✅ Attendance app updated! Reset now clears the entire roster (including sample data). List is now fully scrollable with mouse wheel & mobile swipe.', 'color:#4f46e5; font-size:13px')
+        }
+        
+        window.onload = initializeApp
+    </script>
+</body>
+</html>
